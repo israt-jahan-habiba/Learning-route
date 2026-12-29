@@ -4,14 +4,17 @@ import { getStep } from "../lib/planner";
 import { PreviousStep, StepCard } from "./StepCard";
 
 function summarise(changes: NonNullable<PlanController["changes"]>): string {
-  const replaced = changes.filter((c) => c.kind === "replaced").length;
+  const swapped = changes.filter((c) => c.kind === "replaced");
+  const removed = swapped.filter((c) => c.id === null).length;
+  const replaced = swapped.length - removed;
   const retimed = changes.filter((c) => c.kind === "retimed").length;
-  if (replaced + retimed === 0) return "Your plan stayed the same.";
+  const steps = (n: number) => `${n} ${n === 1 ? "step" : "steps"}`;
   const parts = [
-    replaced > 0 && `${replaced} ${replaced === 1 ? "step" : "steps"} replaced`,
+    replaced > 0 && `${steps(replaced)} replaced`,
+    removed > 0 && `${steps(removed)} removed`,
     retimed > 0 && `${retimed} with new timing`,
-  ];
-  return `Route updated: ${parts.filter(Boolean).join(", ")}.`;
+  ].filter(Boolean);
+  return parts.length ? `Route updated: ${parts.join(", ")}.` : "Your plan stayed the same.";
 }
 
 export function RouteView(controller: PlanController) {
@@ -19,10 +22,12 @@ export function RouteView(controller: PlanController) {
     controller;
   const sectionRef = useRef<HTMLElement>(null);
 
-  // On small screens the plan sits below the form, so bring the result into view.
+  // On small screens the plan sits below the form, so show it while it updates.
   useEffect(() => {
-    if (previous) sectionRef.current?.scrollIntoView({ block: "nearest" });
-  }, [previous]);
+    if (isLoading && window.matchMedia("(max-width: 1023px)").matches) {
+      sectionRef.current?.scrollIntoView({ block: "start" });
+    }
+  }, [isLoading]);
 
   return (
     <section ref={sectionRef} aria-labelledby="route-heading" aria-busy={isLoading}>

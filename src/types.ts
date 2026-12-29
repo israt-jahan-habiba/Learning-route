@@ -37,6 +37,8 @@ export type ChangeKind = "kept" | "replaced" | "retimed";
 
 export interface Change {
   kind: ChangeKind;
+  /** The step now in this position. */
+  id: StepId | null;
   previousId: StepId | null;
   reason: string;
 }

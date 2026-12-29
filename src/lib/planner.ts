@@ -102,7 +102,7 @@ export function diffPlans(
     const previousId = before[i] ?? null;
 
     if (id !== previousId) {
-      return { kind: "replaced", previousId, reason: whyReplaced(previousId, id, situationBefore, situationAfter, skipped) };
+      return { kind: "replaced", id, previousId, reason: whyReplaced(previousId, id, situationBefore, situationAfter, skipped) };
     }
     if (id) {
       const step = getStep(id);
@@ -110,9 +110,9 @@ export function diffPlans(
       const now = weeksFor(step, situationAfter.weeklyHours);
       if (was !== now) {
         const reason = `${now > was ? "Longer" : "Shorter"} because you have ${situationAfter.weeklyHours} hours a week, not ${situationBefore.weeklyHours}.`;
-        return { kind: "retimed", previousId, reason };
+        return { kind: "retimed", id, previousId, reason };
       }
     }
-    return { kind: "kept", previousId, reason: "Still fits your situation." };
+    return { kind: "kept", id, previousId, reason: "Still fits your situation." };
   });
 }
