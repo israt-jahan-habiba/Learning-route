@@ -1,0 +1,33 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Bricolage Grotesque Variable", sans-serif;
+  --font-sans: "Source Sans 3 Variable", system-ui, sans-serif;
+  --color-paper: #f4f7fb;
+  --color-ink: #101a2e;
+  --color-muted: #4a5873;
+  --color-line: #cfd8e6;
+  --color-route: #1d4ed8;
+  --color-route-soft: #e8efff;
+  --color-detour: #a8430a;
+  --color-detour-soft: #fff1e6;
+}
+
+body {
+  @apply bg-paper font-sans text-ink antialiased;
+}
+
+h1,
+h2,
+h3 {
+  @apply font-display;
+}
+
+button,
+textarea {
+  @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-route;
+}
+
+button {
+  @apply cursor-pointer disabled:cursor-not-allowed disabled:opacity-50;
+}
