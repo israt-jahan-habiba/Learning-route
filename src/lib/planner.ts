@@ -1,6 +1,6 @@
 import { catalog } from "../data/catalog";
 import { scenarios } from "../data/scenarios";
-import type { Change, Plan, Situation, Step, StepId } from "../types";
+import type { Change, Plan, PlanDiff, Situation, Step, StepId } from "../types";
 
 interface Choices {
   pinned: StepId[];
@@ -28,10 +28,7 @@ function rank(situation: Situation, excluded: StepId[]): StepId[] {
     .map((s) => s.id);
 }
 
-/**
- * Pinned steps never move. Other steps that are still among the best picks
- * keep their position, so the student only sees changes that mean something.
- */
+/** Pinned steps never move. The other positions are filled best match first. */
 export function buildPlan(situation: Situation, previous: Plan | null, choices: Choices): Plan {
   const { pinned, skipped } = choices;
   const plan: Plan = [null, null, null];
@@ -40,16 +37,9 @@ export function buildPlan(situation: Situation, previous: Plan | null, choices: 
     if (id && pinned.includes(id)) plan[i] = id;
   });
 
-  const openSlots = plan.filter((id) => id === null).length;
-  const picks = rank(situation, [...skipped, ...pinned]).slice(0, openSlots);
-
-  previous?.forEach((id, i) => {
-    if (id && picks.includes(id)) plan[i] = id;
-  });
-
-  const remaining = picks.filter((id) => !plan.includes(id));
+  const picks = rank(situation, [...skipped, ...pinned]);
   plan.forEach((id, i) => {
-    if (id === null) plan[i] = remaining.shift() ?? null;
+    if (id === null) plan[i] = picks.shift() ?? null;
   });
 
   return plan;
@@ -64,31 +54,49 @@ export function skipStep(plan: Plan, id: StepId, situation: Situation, skipped: 
   return result;
 }
 
-function whyAdded(step: Step, situation: Situation): string | null {
-  const match = scenarios.find((s) => situation.signals.includes(s.signal) && step.boosts[s.signal]);
-  return match ? `Added because ${match.because}.` : null;
+function matchingUpdate(step: Step, situation: Situation) {
+  return scenarios.find((s) => situation.signals.includes(s.signal) && step.boosts[s.signal]);
 }
 
-function whyReplaced(
-  oldId: StepId | null,
-  newId: StepId | null,
+function whyRemoved(old: Step, before: Situation, after: Situation, skipped: StepId[]): string {
+  if (skipped.includes(old.id)) return "You skipped it.";
+  if (old.minWeeklyHours > after.weeklyHours) {
+    return `It needs ${old.minWeeklyHours}+ hours a week; you have ${after.weeklyHours}.`;
+  }
+  if (before.signals.some((s) => !after.signals.includes(s) && old.boosts[s])) {
+    return "It was there for an update you removed.";
+  }
+  return "Other steps now match your situation better.";
+}
+
+function describe(
+  id: StepId,
+  position: number,
+  oldPosition: number,
   before: Situation,
   after: Situation,
-  skipped: StepId[],
-): string {
-  if (newId === null) return "Nothing else fits. Restore a skipped step or add weekly hours.";
-  const added = getStep(newId);
-  if (oldId === null) return "Added because there is now a suitable step for this slot.";
+): Change {
+  const step = getStep(id);
+  const update = matchingUpdate(step, after);
 
-  const old = getStep(oldId);
-  if (skipped.includes(oldId)) return `You skipped "${old.title}".`;
-  if (old.minWeeklyHours > after.weeklyHours) {
-    return `"${old.title}" needs ${old.minWeeklyHours}+ hours a week; you have ${after.weeklyHours}.`;
+  if (oldPosition < 0) {
+    const reason = update
+      ? `Added because ${update.because}.`
+      : `Fits your ${after.weeklyHours} hours and current goal.`;
+    return { kind: "new", reason };
   }
-  if (before.signals.some((signal) => !after.signals.includes(signal) && old.boosts[signal])) {
-    return `"${old.title}" was there for an update you removed.`;
+  if (oldPosition !== position) {
+    const up = position < oldPosition;
+    const cause = up && update ? ` because ${update.because}` : " as priorities changed";
+    return { kind: "moved", reason: `Moved ${up ? "up" : "down"} from step ${oldPosition + 1}${cause}.` };
   }
-  return whyAdded(added, after) ?? `Fits your ${after.weeklyHours} hours and current goal better.`;
+  const was = weeksFor(step, before.weeklyHours);
+  const now = weeksFor(step, after.weeklyHours);
+  if (was !== now) {
+    const reason = `${now > was ? "Longer" : "Shorter"} because you have ${after.weeklyHours} hours a week, not ${before.weeklyHours}.`;
+    return { kind: "retimed", reason };
+  }
+  return { kind: "kept", reason: "Still fits your situation." };
 }
 
 export function diffPlans(
@@ -97,22 +105,13 @@ export function diffPlans(
   situationBefore: Situation,
   situationAfter: Situation,
   skipped: StepId[],
-): Change[] {
-  return after.map((id, i): Change => {
-    const previousId = before[i] ?? null;
+): PlanDiff {
+  const changes = after.map((id, i) =>
+    id ? describe(id, i, before.indexOf(id), situationBefore, situationAfter) : null,
+  );
+  const removed = before
+    .filter((id): id is StepId => id !== null && !after.includes(id))
+    .map((id) => ({ id, reason: whyRemoved(getStep(id), situationBefore, situationAfter, skipped) }));
 
-    if (id !== previousId) {
-      return { kind: "replaced", id, previousId, reason: whyReplaced(previousId, id, situationBefore, situationAfter, skipped) };
-    }
-    if (id) {
-      const step = getStep(id);
-      const was = weeksFor(step, situationBefore.weeklyHours);
-      const now = weeksFor(step, situationAfter.weeklyHours);
-      if (was !== now) {
-        const reason = `${now > was ? "Longer" : "Shorter"} because you have ${situationAfter.weeklyHours} hours a week, not ${situationBefore.weeklyHours}.`;
-        return { kind: "retimed", id, previousId, reason };
-      }
-    }
-    return { kind: "kept", id, previousId, reason: "Still fits your situation." };
-  });
+  return { changes, removed };
 }

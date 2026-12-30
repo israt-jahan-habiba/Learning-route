@@ -3,12 +3,12 @@ import type { Change, StepId } from "../types";
 
 const weeksLabel = (weeks: number) => `${weeks} ${weeks === 1 ? "week" : "weeks"}`;
 
-const changeLabels = { replaced: "New step", retimed: "New timing", kept: "Unchanged" } as const;
+const changeLabels = { new: "New step", moved: "Moved", retimed: "New timing", kept: "Unchanged" } as const;
 
 interface Props {
   id: StepId;
   weeklyHours: number;
-  change: Change | undefined;
+  change: Change | null | undefined;
   isPinned: boolean;
   disabled: boolean;
   onPin: () => void;
@@ -17,7 +17,7 @@ interface Props {
 
 export function StepCard({ id, weeklyHours, change, isPinned, disabled, onPin, onSkip }: Props) {
   const step = getStep(id);
-  const changed = change !== undefined && change.kind !== "kept";
+  const changed = change != null && change.kind !== "kept";
   const tooBig = step.minWeeklyHours > weeklyHours;
 
   return (
@@ -63,24 +63,5 @@ export function StepCard({ id, weeklyHours, change, isPinned, disabled, onPin, o
         </button>
       </div>
     </article>
-  );
-}
-
-/** The step that used to sit in this position. */
-export function PreviousStep({ id, weeklyHours }: { id: StepId | null; weeklyHours: number }) {
-  const step = id ? getStep(id) : null;
-
-  return (
-    <div className="rounded-xl border border-dashed border-line p-3 text-muted md:p-4">
-      <p className="text-sm font-semibold">Before</p>
-      {step ? (
-        <>
-          <p className="font-semibold line-through">{step.title}</p>
-          <p className="text-sm">{weeksLabel(weeksFor(step, weeklyHours))}</p>
-        </>
-      ) : (
-        <p>No step</p>
-      )}
-    </div>
   );
 }

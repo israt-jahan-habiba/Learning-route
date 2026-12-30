@@ -23,9 +23,9 @@ describe("buildPlan", () => {
     expect(plan[2]).toBe("dsa");
   });
 
-  it("leaves surviving steps in their position", () => {
+  it("puts the new interest first", () => {
     const plan = buildPlan({ signals: ["robotics"], weeklyHours: 12 }, startPlan, none);
-    expect(plan).toEqual(["react", "arduino", "robot-sim"]);
+    expect(plan).toEqual(["arduino", "react", "robot-sim"]);
   });
 });
 
@@ -46,24 +46,32 @@ describe("skipStep", () => {
 describe("diffPlans", () => {
   it("explains a change in duration", () => {
     const after: Situation = { signals: [], weeklyHours: 8 };
-    const [first] = diffPlans(startPlan, startPlan, start, after, []);
-    expect(first?.kind).toBe("retimed");
+    const { changes } = diffPlans(startPlan, startPlan, start, after, []);
+    expect(changes[0]?.kind).toBe("retimed");
     expect(weeksFor(getStep("react"), 8)).toBe(4);
   });
 
-  it("explains a replacement caused by fewer hours", () => {
+  it("reports new, moved and removed steps separately", () => {
+    const after: Situation = { signals: ["robotics"], weeklyHours: 12 };
+    const plan = buildPlan(after, startPlan, none);
+    const { changes, removed } = diffPlans(startPlan, plan, start, after, []);
+    expect(changes.map((c) => c?.kind)).toEqual(["new", "moved", "new"]);
+    expect(removed.map((r) => r.id)).toEqual(["portfolio", "dsa"]);
+  });
+
+  it("explains a removal caused by fewer hours", () => {
     const after: Situation = { signals: [], weeklyHours: 4 };
     const plan = buildPlan(after, startPlan, none);
-    const [first] = diffPlans(startPlan, plan, start, after, []);
-    expect(first?.reason).toContain("needs 8+ hours");
+    const { removed } = diffPlans(startPlan, plan, start, after, []);
+    expect(removed[0]?.reason).toContain("needs 8+ hours");
   });
 
   it("explains a step that leaves because an update was removed", () => {
     const before: Situation = { signals: ["exams"], weeklyHours: 12 };
     const examPlan = buildPlan(before, startPlan, none);
     const plan = buildPlan(start, examPlan, none);
-    const changes = diffPlans(examPlan, plan, before, start, []);
-    expect(changes.some((c) => c.reason.includes("update you removed"))).toBe(true);
+    const { removed } = diffPlans(examPlan, plan, before, start, []);
+    expect(removed[0]?.reason).toContain("update you removed");
   });
 });
 
@@ -72,5 +80,22 @@ describe("signalsFromNote", () => {
     expect(signalsFromNote("Midterms and a ROBOTICS club")).toEqual(["robotics", "exams"]);
     expect(signalsFromNote("I moved house")).toEqual([]);
     expect(signalsFromNote("   ")).toEqual([]);
+  });
+
+  it.each([
+    "I don't like robotics",
+    "I don\u2019t like robotics",
+    "I dont want to do robotics",
+    "Not interested in robots",
+    "I no longer like robotics",
+    "No exams this month",
+    "My exams are over",
+  ])("ignores a negated topic: %s", (note) => {
+    expect(signalsFromNote(note)).toEqual([]);
+  });
+
+  it("only negates the part of the note it belongs to", () => {
+    expect(signalsFromNote("I don't like exams but I love robotics")).toEqual(["robotics"]);
+    expect(signalsFromNote("I can't wait for robot club")).toEqual(["robotics"]);
   });
 });

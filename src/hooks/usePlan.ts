@@ -1,7 +1,7 @@
 import { useEffect, useReducer } from "react";
 import { student } from "../data/student";
 import { buildPlan, diffPlans, skipStep } from "../lib/planner";
-import { signalsFromNote } from "../lib/signals";
+import { mentionsTopic, signalsFromNote } from "../lib/signals";
 import type { Plan, Signal, Situation, StepId } from "../types";
 
 const LOADING_MS = 700;
@@ -65,23 +65,26 @@ function submit(state: State): State {
   const { draft, current, pinned } = state;
   const situation = situationOf(draft);
   const plan = buildPlan(situation, current.plan, { pinned, skipped: current.skipped });
-  const unrecognised = draft.note.trim() !== "" && signalsFromNote(draft.note).length === 0;
+  const ignored = draft.note.trim() !== "" && signalsFromNote(draft.note).length === 0;
+  const negated = ignored && mentionsTopic(draft.note);
   const nothingNew =
     sameSituation(situation, situationOf(current.draft)) &&
-    plan.every((id, i) => id === current.plan[i]);
+    plan.every((id) => current.plan.includes(id));
+
+  const noteMessage = negated
+    ? "Your note says something doesn't apply, so it added nothing. Selected buttons still count."
+    : "We couldn't match your note to a change. Mention robotics, exams or an internship, or use a button.";
 
   if (nothingNew) {
     return {
       ...state,
-      message: unrecognised
-        ? "We couldn't match your note to a change. Mention robotics, exams or an internship, or use a button."
-        : "Nothing has changed yet. Pick an update, write a note or change your hours.",
+      message: ignored ? noteMessage : "Nothing has changed yet. Pick an update, write a note or change your hours.",
     };
   }
   return {
     ...state,
     pending: { draft, plan, skipped: current.skipped },
-    message: unrecognised ? "Your note didn't match anything, so it did not affect the plan." : null,
+    message: ignored ? noteMessage : null,
   };
 }
 
@@ -148,7 +151,7 @@ export function usePlan() {
   }, [pending]);
 
   const situation = situationOf(current.draft);
-  const changes = previous
+  const diff = previous
     ? diffPlans(previous.plan, current.plan, situationOf(previous.draft), situation, current.skipped)
     : null;
 
@@ -156,7 +159,7 @@ export function usePlan() {
     ...state,
     situation,
     previousSituation: previous ? situationOf(previous.draft) : null,
-    changes,
+    diff,
     isLoading: pending !== null,
     dispatch,
   };

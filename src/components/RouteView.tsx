@@ -1,24 +1,25 @@
 import { useEffect, useRef } from "react";
 import type { PlanController } from "../hooks/usePlan";
 import { getStep } from "../lib/planner";
-import { PreviousStep, StepCard } from "./StepCard";
+import type { ChangeKind, PlanDiff } from "../types";
+import { BeforePlan } from "./BeforePlan";
+import { StepCard } from "./StepCard";
 
-function summarise(changes: NonNullable<PlanController["changes"]>): string {
-  const swapped = changes.filter((c) => c.kind === "replaced");
-  const removed = swapped.filter((c) => c.id === null).length;
-  const replaced = swapped.length - removed;
-  const retimed = changes.filter((c) => c.kind === "retimed").length;
-  const steps = (n: number) => `${n} ${n === 1 ? "step" : "steps"}`;
+function summarise({ changes, removed }: PlanDiff): string {
+  const count = (kind: ChangeKind) => changes.filter((c) => c?.kind === kind).length;
   const parts = [
-    replaced > 0 && `${steps(replaced)} replaced`,
-    removed > 0 && `${steps(removed)} removed`,
-    retimed > 0 && `${retimed} with new timing`,
-  ].filter(Boolean);
+    [count("new"), "new"],
+    [removed.length, "removed"],
+    [count("moved"), "moved"],
+    [count("retimed"), "with new timing"],
+  ]
+    .filter(([n]) => n !== 0)
+    .map(([n, label]) => `${n} ${label}`);
   return parts.length ? `Route updated: ${parts.join(", ")}.` : "Your plan stayed the same.";
 }
 
 export function RouteView(controller: PlanController) {
-  const { current, previous, previousSituation, situation, changes, pinned, isLoading, dispatch } =
+  const { current, previous, previousSituation, situation, diff, pinned, isLoading, dispatch } =
     controller;
   const sectionRef = useRef<HTMLElement>(null);
 
@@ -50,15 +51,23 @@ export function RouteView(controller: PlanController) {
       <p role="status" className="mb-4 mt-1 text-muted">
         {isLoading
           ? "Working out your new route…"
-          : changes
-            ? summarise(changes)
+          : diff
+            ? summarise(diff)
             : "Pin a step to keep it through updates, or skip one you don't want."}
       </p>
 
+      {!isLoading && diff && previous && previousSituation && (
+        <BeforePlan
+          before={previous.plan}
+          after={current.plan}
+          weeklyHours={previousSituation.weeklyHours}
+          removed={diff.removed}
+        />
+      )}
+
       <ol>
         {current.plan.map((id, i) => {
-          const change = changes?.[i];
-          const moved = change?.kind === "replaced";
+          const change = diff?.changes[i];
           return (
             <li key={i} className="relative pb-5 pl-11 last:pb-0">
               <span aria-hidden className="absolute bottom-0 left-[15px] top-0 w-0.5 bg-route/30 [li:last-child>&]:hidden" />
@@ -70,10 +79,7 @@ export function RouteView(controller: PlanController) {
               {isLoading ? (
                 <div className="h-44 rounded-xl bg-line/60 motion-safe:animate-pulse" />
               ) : (
-                <div className={moved ? "grid gap-2 md:grid-cols-[2fr_3fr]" : undefined}>
-                  {moved && previousSituation && (
-                    <PreviousStep id={change.previousId} weeklyHours={previousSituation.weeklyHours} />
-                  )}
+                <>
                   {id ? (
                     <StepCard
                       id={id}
@@ -86,12 +92,10 @@ export function RouteView(controller: PlanController) {
                     />
                   ) : (
                     <p className="rounded-xl border-2 border-dashed border-line p-4 text-muted">
-                      {change?.kind === "replaced"
-                        ? change.reason
-                        : "No suggestion fits here. Restore a skipped step or add weekly hours."}
+                      No suggestion fits here. Restore a skipped step or add weekly hours.
                     </p>
                   )}
-                </div>
+                </>
               )}
             </li>
           );

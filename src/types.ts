@@ -33,12 +33,21 @@ export interface Situation {
 /** Three fixed positions. `null` means nothing suitable is left. */
 export type Plan = [StepId | null, StepId | null, StepId | null];
 
-export type ChangeKind = "kept" | "replaced" | "retimed";
+export type ChangeKind = "kept" | "new" | "moved" | "retimed";
 
+/** What happened to the step now in a position. */
 export interface Change {
   kind: ChangeKind;
-  /** The step now in this position. */
-  id: StepId | null;
-  previousId: StepId | null;
   reason: string;
+}
+
+export interface Removal {
+  id: StepId;
+  reason: string;
+}
+
+export interface PlanDiff {
+  /** One entry per position in the new plan; `null` for an empty position. */
+  changes: (Change | null)[];
+  removed: Removal[];
 }
