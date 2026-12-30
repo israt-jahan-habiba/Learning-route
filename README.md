@@ -18,7 +18,7 @@ Other commands: `npm test`, `npm run lint`, `npm run build`.
 ## What it does
 
 - Three sample updates, an optional typed note and a weekly-hours choice.
-- A before and after view for each step that is replaced, plus a one-line reason.
+- A "before this change" list showing which steps were removed or moved, plus a one-line reason on each change.
 - Pin a step to keep it in place, skip one, restore it, undo the last change or start over.
 - Loading state, messages for empty or unrecognised input, and a single-column mobile layout.
 
@@ -28,7 +28,7 @@ Other commands: `npm test`, `npm run lint`, `npm run build`.
 
 1. Drop steps that need more weekly hours than the student has, and skipped steps.
 2. Rank the rest by a base score plus boosts for the active updates.
-3. Pinned steps stay put. Other surviving steps keep their position.
+3. Pinned steps stay put. Other positions are filled best match first.
 
 ## Code layout
 
@@ -41,6 +41,6 @@ Other commands: `npm test`, `npm run lint`, `npm run build`.
 
 ## Known limits
 
-- The note is matched by keywords, so "I don't like robotics" still counts as robotics.
+- The note uses keyword and simple negation rules, so unusual phrasing such as "robotics isn't really my thing anymore, sadly" can still be misread.
 - Nothing is saved; refreshing the page starts over.
 - Undo goes back one change only.
